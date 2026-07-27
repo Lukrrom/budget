@@ -209,6 +209,20 @@ tbody tr.future-row{}
 <!-- PROJECTION -->
 <div id="tab-projection" style="display:none">
   <div class="sec">
+    <div class="sec-hd"><span class="sec-ttl">Solde à une date précise</span></div>
+    <div class="addbar">
+      <div class="row">
+        <div class="field grow"><label>Date</label><input id="target-date" type="date"/></div>
+        <div class="field"><label>&nbsp;</label><button class="btn btn-primary" onclick="computeSoldeAtDate()">Calculer</button></div>
+      </div>
+    </div>
+    <div id="target-result" style="display:none;background:#fff;border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-top:2px">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">Solde projeté au <span id="target-result-date"></span></div>
+      <div id="target-result-val" style="font-family:var(--mono);font-size:24px;font-weight:500"></div>
+      <div id="target-result-note" style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:6px"></div>
+    </div>
+  </div>
+  <div class="sec">
     <div class="sec-hd"><span class="sec-ttl">Précision court terme — 30 prochains jours</span></div>
     <div class="chart-wrap" style="height:180px"><canvas id="chartCourt" role="img" aria-label="Projection 30 jours"></canvas></div>
   </div>
@@ -459,6 +473,34 @@ function currentSolde(){
 function soldeAtDate(targetDate){
   const daily=expandToDaily(state.operations).filter(d=>d.date<=targetDate);
   return daily.reduce((s,d)=>s+d.amt, state.soldeDepart);
+}
+
+function computeSoldeAtDate(){
+  const targetDate=document.getElementById('target-date').value;
+  if(!targetDate)return;
+  const t=today();
+  const solde=soldeAtDate(targetDate);
+  const resultEl=document.getElementById('target-result');
+  const valEl=document.getElementById('target-result-val');
+  const dateEl=document.getElementById('target-result-date');
+  const noteEl=document.getElementById('target-result-note');
+
+  resultEl.style.display='block';
+  dateEl.textContent=fmtD(targetDate);
+  valEl.textContent=fmt(solde);
+  valEl.style.color=solde>=0?'var(--green)':'var(--red)';
+
+  // Dernière opération saisie couverte par ce calcul
+  const opsUpTo=state.operations.filter(o=>o.dateStart<=targetDate);
+  const lastOp=opsUpTo.length?opsUpTo[opsUpTo.length-1]:null;
+
+  if(targetDate<t){
+    noteEl.textContent="Date passée — calculé à partir des mouvements réellement saisis jusqu'à cette date.";
+  } else if(!lastOp || lastOp.dateStart<t){
+    noteEl.textContent="⚠ Aucune opération saisie entre aujourd'hui et cette date — ce solde ne reflète que ton solde actuel, sans les récurrents ni dépenses à venir. Pense à les ajouter dans Suivi ou via Récurrents.";
+  } else {
+    noteEl.textContent=`Basé sur toutes les opérations saisies dans le Suivi jusqu'au ${fmtD(lastOp.dateStart)}.`;
+  }
 }
 
 // ── KPIs ──────────────────────────────────────────────────────────────────
