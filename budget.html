@@ -75,15 +75,24 @@ tbody tr.future-row{}
 .handle:active{cursor:grabbing}
 .editable{border-radius:4px;padding:2px 4px;outline:none;cursor:text;transition:background .1s;font-family:var(--mono);font-size:12px;min-width:20px}
 .editable:hover{background:var(--bg2)}.editable:focus{background:var(--bg2);box-shadow:0 0 0 1.5px var(--border2)}
-.badge-range{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:20px;background:var(--blue-bg);color:var(--blue);white-space:nowrap}
-.badge-range.future{background:var(--orange-bg);color:var(--orange)}
-.group-head{background:var(--bg2)}
-.group-head:hover{background:var(--bg3)}
+.badge-range{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;padding:1px 7px;border-radius:20px;background:var(--bg3);color:var(--text3);white-space:nowrap;font-weight:400}
+.badge-range.future{background:var(--bg3);color:var(--text3);opacity:.8}
+.group-head{background:transparent}
+.group-head:hover{background:var(--bg2)}
+.group-head td{opacity:.7}
 .grp-toggle{background:none;border:none;cursor:pointer;color:var(--text2);font-size:12px;padding:2px 4px;width:100%;text-align:left}
 .sub-row{background:#fafaf8}
 .sub-row.sub-hidden{display:none}
 .sub-handle{opacity:.5}
 .sub-row .cell{padding:6px 10px}
+.month-tint-0{background:rgba(74,158,255,0.045)!important}
+.month-tint-1{background:rgba(13,122,78,0.045)!important}
+.month-tint-2{background:rgba(212,104,10,0.05)!important}
+.month-tint-3{background:rgba(160,80,200,0.05)!important}
+.month-tint-4{background:rgba(200,60,90,0.05)!important}
+.month-tint-5{background:rgba(90,150,150,0.05)!important}
+.month-filter-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.month-filter-bar select{width:auto;min-width:150px}
 .date-txt{font-family:var(--mono);font-size:12px;color:var(--text2)}
 .ttog{display:inline-flex;border:1px solid var(--border);border-radius:20px;overflow:hidden;font-size:11px;font-family:var(--mono)}
 .ttog button{padding:2px 8px;border:none;background:none;cursor:pointer;color:var(--text3)}
@@ -174,6 +183,12 @@ tbody tr.future-row{}
       <div class="field w120" id="wend" style="display:none"><label>Au</label><input id="op-de" type="date"/></div>
       <div class="field" style="margin-left:auto"><label>&nbsp;</label><button class="btn btn-primary" onclick="addOp()">+ Ajouter</button></div>
     </div>
+  </div>
+  <div class="month-filter-bar">
+    <label style="font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em">Afficher</label>
+    <select id="month-filter" onchange="setMonthFilter(this.value)">
+      <option value="all">Tous les mois</option>
+    </select>
   </div>
   <div class="tbl-wrap">
     <table>
@@ -484,8 +499,37 @@ function applyShortcut(){
 // ── Suivi ─────────────────────────────────────────────────────────────────
 let openGroups=new Set(); // groupIds actuellement ouverts
 
+let monthFilter='all';
+const MONTH_PALETTE_SIZE=6;
+
+function monthKey(dateStr){return dateStr.slice(0,7);} // "2026-08"
+
+function monthTintClass(dateStr){
+  // Index stable basé sur année*12+mois pour que la couleur reste la même d'une session à l'autre
+  const [y,m]=dateStr.split('-').map(Number);
+  const idx=(y*12+m)%MONTH_PALETTE_SIZE;
+  return `month-tint-${idx}`;
+}
+
+function populateMonthFilter(){
+  const sel=document.getElementById('month-filter');
+  if(!sel)return;
+  const months=new Set();
+  state.operations.forEach(o=>months.add(monthKey(o.dateStart)));
+  const sorted=[...months].sort();
+  const current=sel.value||'all';
+  sel.innerHTML='<option value="all">Tous les mois</option>'+
+    sorted.map(mk=>{
+      const [y,m]=mk.split('-');
+      return `<option value="${mk}">${MONTHS[parseInt(m,10)-1]} ${y}</option>`;
+    }).join('');
+  if(sorted.includes(current)||current==='all')sel.value=current;
+}
+function setMonthFilter(v){monthFilter=v;renderOps();}
+
 function renderOps(){
   const tb=document.getElementById('tbody');
+  populateMonthFilter();
   if(!state.operations.length){tb.innerHTML=`<tr><td colspan="7"><div class="empty">— aucun mouvement —</div></td></tr>`;return;}
   const t=today();
   let run=state.soldeDepart;
@@ -502,11 +546,14 @@ function renderOps(){
   });
 
   let i=0;
+  let anyVisible=false;
   while(i<state.operations.length){
     const op=state.operations[i];
+    const opMonth=monthKey(op.dateStart);
+    const matchesFilter=monthFilter==='all'||opMonth===monthFilter;
 
-    // Séparateur "aujourd'hui"
-    if(!todayDividerInserted && op.dateStart>t){
+    // Séparateur "aujourd'hui" (seulement si visible dans le filtre courant)
+    if(!todayDividerInserted && op.dateStart>t && matchesFilter){
       todayDividerInserted=true;
       const div=document.createElement('tr');
       div.className='divider-today';
@@ -515,7 +562,6 @@ function renderOps(){
     }
 
     if(op.groupId){
-      // Trouver toutes les lignes consécutives du même groupe
       const gid=op.groupId;
       const groupStartIdx=i;
       let j=i;
@@ -524,33 +570,35 @@ function renderOps(){
       const g=groupTotals[gid];
       const isOpen=openGroups.has(gid);
 
-      // Calcule le solde de fin de groupe (après toutes ses lignes)
       let runAfterGroup=run;
       groupOps.forEach(o=>{runAfterGroup=o.type==='credit'?runAfterGroup+o.amt:runAfterGroup-o.amt;});
       const groupIsFuture=op.dateStart>t;
+      const tint=monthTintClass(op.dateStart);
 
-      // Ligne d'en-tête du groupe
-      const head=document.createElement('tr');
-      head.className='group-head'+(groupIsFuture?' future-row':'');
-      head.innerHTML=`
-        <td><div class="cell"><button class="grp-toggle" onclick="toggleGroup('${gid}')">${isOpen?'▾':'▸'}</button></div></td>
-        <td><div class="cell"><span class="badge-range${groupIsFuture?' future':''}">${groupIsFuture?'⏳':'📅'} ${fmtD(g.range[0])} → ${fmtD(g.range[1])}</span></div></td>
-        <td><div class="cell" style="font-size:13px">${g.label} <span style="color:var(--text3);font-family:var(--mono);font-size:11px">(${g.count}j)</span></div></td>
-        <td><div class="cell"><div class="ttog"><button class="${g.type==='debit'?'dep':'rev'}">${g.type==='debit'?'Dép.':'Rev.'}</button></div></div></td>
-        <td><div class="cell" style="justify-content:flex-end"><span class="${g.type==='credit'?'amt-rev':'amt-dep'}" style="font-weight:500">${g.amt.toFixed(2)}</span></div></td>
-        <td><div class="cell solde ${runAfterGroup>=0?'pos':'neg'}" style="justify-content:flex-end">${fmt(runAfterGroup)}</div></td>
-        <td><div class="cell"><button class="btn btn-ghost btn-sm" onclick="delGroup('${gid}')">✕</button></div></td>
-      `;
-      tb.appendChild(head);
+      if(matchesFilter){
+        anyVisible=true;
+        const head=document.createElement('tr');
+        head.className='group-head '+tint+(groupIsFuture?' future-row':'');
+        head.innerHTML=`
+          <td><div class="cell"><button class="grp-toggle" onclick="toggleGroup('${gid}')">${isOpen?'▾':'▸'}</button></div></td>
+          <td><div class="cell"><span class="badge-range${groupIsFuture?' future':''}">${groupIsFuture?'⏳':'📅'} ${fmtD(g.range[0])} → ${fmtD(g.range[1])}</span></div></td>
+          <td><div class="cell" style="font-size:13px">${g.label} <span style="color:var(--text3);font-family:var(--mono);font-size:11px">(${g.count}j)</span></div></td>
+          <td><div class="cell"><div class="ttog"><button class="${g.type==='debit'?'dep':'rev'}">${g.type==='debit'?'Dép.':'Rev.'}</button></div></div></td>
+          <td><div class="cell" style="justify-content:flex-end"><span class="${g.type==='credit'?'amt-rev':'amt-dep'}" style="font-weight:500">${g.amt.toFixed(2)}</span></div></td>
+          <td><div class="cell solde ${runAfterGroup>=0?'pos':'neg'}" style="justify-content:flex-end">${fmt(runAfterGroup)}</div></td>
+          <td><div class="cell"><button class="btn btn-ghost btn-sm" onclick="delGroup('${gid}')">✕</button></div></td>
+        `;
+        tb.appendChild(head);
+      }
 
-      // Sous-lignes (visibles seulement si ouvert)
       groupOps.forEach((subOp)=>{
         const realIdx=state.operations.indexOf(subOp);
         run=subOp.type==='credit'?run+subOp.amt:run-subOp.amt;
         const isFuture=subOp.dateStart>t;
+        if(!matchesFilter)return;
         const tr=document.createElement('tr');
         tr.dataset.idx=realIdx;
-        tr.className='sub-row'+(isOpen?'':' sub-hidden')+(isFuture?' future-row':'');
+        tr.className='sub-row '+tint+(isOpen?'':' sub-hidden')+(isFuture?' future-row':'');
         tr.innerHTML=`
           <td><div class="cell"><span class="handle sub-handle">⠿</span></div></td>
           <td><div class="cell"><div class="editable date-txt" contenteditable="true" onblur="editF(${realIdx},'dateStart',this)">${fmtD(subOp.dateStart)}</div></div></td>
@@ -568,12 +616,14 @@ function renderOps(){
 
       i=j;
     } else {
-      // Ligne normale, pas de groupe
       run=op.type==='credit'?run+op.amt:run-op.amt;
       const isFuture=op.dateStart>t;
+      if(!matchesFilter){i++;continue;}
+      anyVisible=true;
+      const tint=monthTintClass(op.dateStart);
       const tr=document.createElement('tr');
       tr.dataset.idx=i;
-      if(isFuture)tr.classList.add('future-row');
+      tr.className=tint+(isFuture?' future-row':'');
 
       const dateHtml=`<div class="editable date-txt" contenteditable="true" onblur="editF(${i},'dateStart',this)">${fmtD(op.dateStart)}</div>`;
 
@@ -597,6 +647,9 @@ function renderOps(){
       tb.appendChild(tr);
       i++;
     }
+  }
+  if(!anyVisible){
+    tb.innerHTML=`<tr><td colspan="7"><div class="empty">— aucun mouvement pour ce mois —</div></td></tr>`;
   }
 }
 
