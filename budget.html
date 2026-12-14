@@ -118,7 +118,7 @@ tbody tr.future-row{}
 .rec-shortcut-wrap{margin-bottom:10px}
 .rec-shortcut-wrap select{background:var(--green-bg);border-color:var(--green);color:var(--green);font-weight:500;font-family:var(--mono);font-size:12px}
 .hint{font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:5px}
-.rec-tbl{width:100%;border-collapse:collapse}
+.rec-tbl{width:100%;border-collapse:collapse;min-width:0}
 .rec-tbl td{padding:8px 10px;border-bottom:1px solid var(--border);font-size:13px}
 .rec-tbl tr:last-child td{border-bottom:none}
 .mono{font-family:var(--mono);font-size:12px}
@@ -245,12 +245,25 @@ tbody tr.future-row{}
   </div>
   <div class="addbar" style="margin-bottom:16px">
     <div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.07em">Archiver les anciennes lignes</div>
-    <div class="hint" style="margin-bottom:8px">Les lignes avant cette date sont supprimées, et le solde de départ est automatiquement recalculé pour garder le bon montant.</div>
+    <div class="hint" style="margin-bottom:8px">Les lignes avant cette date passent dans l'onglet "archive" du Sheet (consultables dans Sauvegardes ci-dessus), et le solde de départ est recalculé pour garder le bon montant. Une sauvegarde JSON complète est aussi téléchargée.</div>
     <div class="row">
       <div class="field grow"><label>Archiver tout avant le</label><input id="archive-date" type="date" onchange="resetArchiveBtn()"/></div>
       <div class="field"><label>&nbsp;</label><button class="btn" id="archive-btn" onclick="archiveBefore()" style="border-color:var(--orange);color:var(--orange)">Archiver</button></div>
     </div>
     <div id="archive-msg" style="font-family:var(--mono);font-size:11px;color:var(--orange);margin-top:8px;display:none"></div>
+  </div>
+  <div class="addbar" style="margin-bottom:16px">
+    <div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.07em">Sauvegardes</div>
+    <div class="hint" style="margin-bottom:8px">Le Sheet garde un historique des versions et les lignes archivées. Tout s'ouvre en lecture seule : rien n'est modifié tant que tu ne cliques pas sur "Restaurer".</div>
+    <div class="row">
+      <button class="btn" onclick="viewArchives()">🗄 Voir les archives</button>
+      <button class="btn" onclick="listVersions()">🕘 Versions enregistrées</button>
+      <button class="btn" onclick="document.getElementById('backup-file').click()">📂 Ouvrir un fichier</button>
+      <button class="btn" onclick="downloadBackup()">⬇ Télécharger</button>
+      <input id="backup-file" type="file" accept=".json,.txt,application/json,text/plain" style="display:none" onchange="viewBackupFile(this)"/>
+    </div>
+    <div id="backup-msg" style="font-family:var(--mono);font-size:11px;margin-top:8px;display:none"></div>
+    <div id="versions-list" class="tbl-wrap" style="margin-top:10px;max-height:260px;overflow-y:auto;display:none"></div>
   </div>
   <div class="addbar" style="margin-bottom:16px">
     <div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.07em">Ajouter tous les récurrents d'un mois</div>
@@ -292,7 +305,11 @@ const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxUaV4KOPg5tnivuLdaYCK
 const MONTHS=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
 let nid=300,chart=null,chartCourt=null,dragSrcIdx=null,dm='single',saveTimer=null;
 
-const SAVED={"soldeDepart":-113,"operations":[{"id":1000,"dateStart":"2026-07-21","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":16.67,"groupId":"g456","groupLabel":"Dépenses semaines","groupRange":["2026-07-21","2026-07-26"]},{"id":1001,"dateStart":"2026-07-21","dateEnd":null,"desc":"Remboursement frejus biche","type":"credit","amt":108},{"id":1002,"dateStart":"2026-07-22","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":16.67,"groupId":"g456","groupLabel":"Dépenses semaines","groupRange":["2026-07-21","2026-07-26"]},{"id":1003,"dateStart":"2026-07-23","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":16.67,"groupId":"g456","groupLabel":"Dépenses semaines","groupRange":["2026-07-21","2026-07-26"]},{"id":1004,"dateStart":"2026-07-24","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":16.67,"groupId":"g456","groupLabel":"Dépenses semaines","groupRange":["2026-07-21","2026-07-26"]},{"id":1005,"dateStart":"2026-07-25","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":16.67,"groupId":"g456","groupLabel":"Dépenses semaines","groupRange":["2026-07-21","2026-07-26"]},{"id":1006,"dateStart":"2026-07-26","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":16.65,"groupId":"g456","groupLabel":"Dépenses semaines","groupRange":["2026-07-21","2026-07-26"]},{"id":1007,"dateStart":"2026-07-27","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1008,"dateStart":"2026-07-28","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1009,"dateStart":"2026-07-28","dateEnd":null,"desc":"Remboursement come 4x","type":"debit","amt":100},{"id":1010,"dateStart":"2026-07-29","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1011,"dateStart":"2026-07-30","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1012,"dateStart":"2026-07-31","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1013,"dateStart":"2026-08-01","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1014,"dateStart":"2026-08-01","dateEnd":null,"desc":"Remboursement Biche madère","type":"credit","amt":271},{"id":1015,"dateStart":"2026-08-02","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.26,"groupId":"g454","groupLabel":"Dépenses semaines","groupRange":["2026-07-27","2026-08-02"]},{"id":1016,"dateStart":"2026-08-03","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1017,"dateStart":"2026-08-04","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1018,"dateStart":"2026-08-05","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1019,"dateStart":"2026-08-05","dateEnd":null,"desc":"APL + PA","type":"credit","amt":371},{"id":1020,"dateStart":"2026-08-06","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1021,"dateStart":"2026-08-07","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1022,"dateStart":"2026-08-08","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.29,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1023,"dateStart":"2026-08-09","dateEnd":null,"desc":"Dépenses semaines","type":"debit","amt":14.26,"groupId":"g464","groupLabel":"Dépenses semaines","groupRange":["2026-08-03","2026-08-09"]},{"id":1024,"dateStart":"2026-08-10","dateEnd":null,"desc":"Salaire","type":"credit","amt":1450},{"id":1025,"dateStart":"2026-08-12","dateEnd":null,"desc":"Mobili Jeune","type":"credit","amt":100}],"recurrents":{"credit":[{"id":"r3","desc":"Mobili Jeune","amt":100},{"id":"r100","desc":"APL + PA","amt":378},{"id":"r454","desc":"Salaire","amt":1450}],"debit":[{"id":"r4","desc":"Loyer","amt":525},{"id":"r455","desc":"Dépenses semaines","amt":140}]},"futures":[],"soldeDateRef":"2026-07-21"};
+// État initial VIDE : les vraies données viennent toujours du Sheet (ou du cache local).
+// Plus aucune donnée codée en dur qui pourrait s'afficher ou écraser le Sheet.
+const SAVED={"soldeDepart":0,"soldeDateRef":null,"operations":[],"recurrents":{"credit":[],"debit":[]},"futures":[]};
+let dataReady=false; // true seulement une fois l'état réel chargé (Sheet ou cache local)
+let viewOnly=false;  // true en mode consultation d'une sauvegarde : rien n'est enregistré
 
 let state=JSON.parse(JSON.stringify(SAVED));
 state.operations=migrateRangesToDaily(state.operations);
@@ -327,28 +344,73 @@ function setSync(msg,cls){
   document.getElementById('stxt').textContent=msg;
   document.getElementById('sdot').className='sync-dot'+(cls?' '+cls:'');
 }
+// ── API Apps Script ───────────────────────────────────────────────────────
+// Tout passe en POST formulaire (pas de preflight CORS) ; le code d'accès voyage dans le corps,
+// jamais dans l'URL. Le code est saisi une fois par appareil et gardé dans ce navigateur.
+let serverRev=null;   // version du Sheet sur laquelle cet onglet travaille (anti-écrasement)
+let pendingReason=null; // 'archive' | 'restore' : force une copie de version côté serveur
+function getToken(){return localStorage.getItem('budget-token')||'';}
+async function api(action,params){
+  const body=new URLSearchParams(Object.assign({token:getToken()},params||{}));
+  const res=await fetch(SCRIPT_URL+'?action='+encodeURIComponent(action),{
+    method:'POST',body:body.toString(),
+    headers:{'Content-Type':'application/x-www-form-urlencoded'}
+  });
+  const j=await res.json();
+  if(j.status==='unauthorized'){askToken();const e=new Error("code d'accès requis");e.fatal=true;throw e;}
+  return j;
+}
+function askToken(){
+  showBanner('token-banner',getToken()?"🔒 Code d'accès refusé. Saisis le bon code :":"🔒 Code d'accès requis sur cet appareil :",'red',
+    '<input id="tok-inp" type="password" style="width:160px" onkeydown="if(event.key===\'Enter\')saveToken()"/><button class="btn btn-sm btn-primary" onclick="saveToken()">Valider</button>');
+}
+function saveToken(){
+  const v=document.getElementById('tok-inp').value.trim();
+  if(!v)return;
+  localStorage.setItem('budget-token',v);location.reload();
+}
+
 async function loadRemote(){
   setSync('chargement...','spin');
   try{
-    const r=await fetch(SCRIPT_URL+'?action=load');
-    const j=await r.json();
-    if(j.status==='ok'&&j.data&&j.data!=='{}'){
+    const j=await api('load');
+    // Une réponse d'erreur du script ne doit JAMAIS être prise pour un Sheet vide
+    if(j.status!=='ok')throw new Error(j.message||'réponse Apps Script invalide');
+    if(j.rev===undefined){const e=new Error('script Apps Script pas à jour (v2 attendue)');e.fatal=true;throw e;}
+    if(j.data&&j.data!=='{}'){
       const p=JSON.parse(j.data);
-      if(p&&p.operations){state=p;state.operations=migrateRangesToDaily(state.operations);resyncNidFromState();localStorage.setItem('bk',JSON.stringify(state));}
+      if(!p||!Array.isArray(p.operations))throw new Error('données du Sheet illisibles');
+      state=p;state.operations=migrateRangesToDaily(state.operations);resyncNidFromState();localStorage.setItem('bk',JSON.stringify(state));
     }
+    serverRev=j.rev;
+    dataReady=true;
     setSync('synchronisé','');
   }catch(e){
-    const bk=localStorage.getItem('bk');
-    if(bk)try{state=JSON.parse(bk);resyncNidFromState();}catch(e){}
-    setSync('hors ligne','warn');
+    // Cache local seulement si c'est un souci réseau (pas un code refusé ni un script obsolète).
+    // Sans serverRev, toute sauvegarde depuis le cache sera refusée par le serveur si le Sheet a bougé.
+    const bk=e.fatal?null:localStorage.getItem('bk');
+    if(bk)try{state=JSON.parse(bk);resyncNidFromState();dataReady=true;}catch(e2){}
+    if(dataReady){
+      setSync('hors ligne (cache)','warn');
+    }else{
+      setSync('non chargé','err');
+      if(document.getElementById('token-banner')){/* la saisie du code est déjà affichée */}
+      else showBanner('load-error-banner',`⚠ Impossible de charger tes données (${e.message}). Rien ne sera enregistré tant que la page n'a pas chargé correctement : recharge-la.`,'red');
+    }
   }
   render();
+  // Données pas chargées : le Suivi reste grisé, pour ne pas saisir des lignes qui ne seraient enregistrées nulle part
+  if(dataReady)unblockSuivi();
+}
+function unblockSuivi(){
   const tabSuivi=document.getElementById('tab-suivi');
   tabSuivi.style.opacity='';
   tabSuivi.style.pointerEvents='';
 }
-let saveRetryCount=0;
+let saveRetryCount=0,saveInFlight=false,saveQueued=false;
 function save(){
+  if(viewOnly)return; // consultation d'une sauvegarde : on n'écrit rien nulle part
+  if(!dataReady){setSync('non enregistré','err');return;} // jamais écraser le Sheet avec un état non chargé
   localStorage.setItem('bk',JSON.stringify(state));
   setSync('sauvegarde...','spin');
   clearTimeout(saveTimer);
@@ -356,47 +418,172 @@ function save(){
 }
 
 async function doSave(){
-  const payload=JSON.stringify(state);
+  if(viewOnly||!dataReady)return;
+  // Une seule sauvegarde à la fois : sinon deux envois partent de la même version et le 2e est refusé
+  if(saveInFlight){saveQueued=true;return;}
+  saveInFlight=true;
+  let retry=false;
   try{
-    // Envoi via formulaire (pas de preflight CORS, fonctionne dans iframe)
-    const res=await fetch(SCRIPT_URL+'?action=save',{
-      method:'POST',
-      body:'data='+encodeURIComponent(payload),
-      headers:{'Content-Type':'application/x-www-form-urlencoded'}
-    });
-    const json=await res.json();
+    const params={data:JSON.stringify(state),baseRev:serverRev===null?-1:serverRev};
+    if(pendingReason)params.reason=pendingReason;
+    const json=await api('save',params);
     if(json.status==='ok'){
-      saveRetryCount=0;
+      serverRev=json.rev;pendingReason=null;saveRetryCount=0;
       setSync('synchronisé','');
       hideErrorBanner();
-    } else {
+    }else if(json.status==='conflict'){
+      handleConflict();
+    }else{
       throw new Error(json.message||'réponse invalide');
     }
   }catch(e){
     saveRetryCount++;
-    if(saveRetryCount<3){
-      setSync('nouvelle tentative...','warn');
-      setTimeout(()=>doSave(),2000);
-    } else {
+    if(!e.fatal&&saveRetryCount<3){
+      setSync('nouvelle tentative...','warn');retry=true;
+    }else{
       setSync('ÉCHEC sync','err');
       showErrorBanner();
     }
+  }finally{
+    saveInFlight=false;
+    if(retry){saveQueued=false;setTimeout(()=>doSave(),2000);}
+    else if(saveQueued){saveQueued=false;doSave();}
   }
 }
 
+// Le Sheet a été modifié ailleurs depuis le chargement de cet onglet : on arrête d'enregistrer
+function handleConflict(){
+  dataReady=false;clearTimeout(saveTimer);
+  setSync('conflit','err');
+  showBanner('conflict-banner',"⚠ Tes données ont été modifiées depuis un autre appareil ou onglet. Pour ne rien écraser, cet onglet n'enregistre plus. Recharge la page pour repartir de la version à jour (tes dernières modifs ici seront perdues : télécharge-les d'abord si besoin).",'red',
+    '<button class="btn btn-sm" onclick="downloadBackup()">⬇ Mes modifs</button><button class="btn btn-sm btn-primary" onclick="location.reload()">Recharger</button>');
+}
+
 function showErrorBanner(){
-  let banner=document.getElementById('sync-error-banner');
-  if(!banner){
-    banner=document.createElement('div');
-    banner.id='sync-error-banner';
-    banner.style.cssText='position:sticky;top:0;z-index:50;background:var(--red-bg);color:var(--red);border:1px solid var(--red);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-family:var(--mono);font-size:12px;';
-    banner.textContent="⚠ La sauvegarde en ligne échoue. Tes données restent sur CET appareil (localStorage) mais ne sont pas synchronisées avec le Google Sheet. Ne ferme pas cet onglet sans avoir résolu le souci — recharge la page pour réessayer, ou vérifie ton déploiement Apps Script.";
-    document.querySelector('.app').prepend(banner);
-  }
+  showBanner('sync-error-banner',"⚠ La sauvegarde en ligne échoue. Tes données restent sur CET appareil (localStorage) mais ne sont pas synchronisées avec le Google Sheet. Ne ferme pas cet onglet sans avoir résolu le souci : recharge la page pour réessayer, ou vérifie ton déploiement Apps Script.",'red');
 }
 function hideErrorBanner(){
   const banner=document.getElementById('sync-error-banner');
   if(banner)banner.remove();
+}
+// Bandeau générique (color: 'red' | 'blue'), html optionnel pour des boutons
+function showBanner(id,text,color,actionHtml){
+  let b=document.getElementById(id);
+  if(!b){b=document.createElement('div');b.id=id;document.querySelector('.app').prepend(b);}
+  const c=color==='blue'?'var(--blue)':'var(--red)',bg=color==='blue'?'var(--blue-bg)':'var(--red-bg)';
+  b.style.cssText=`position:sticky;top:0;z-index:50;background:${bg};color:${c};border:1px solid ${c};border-radius:8px;padding:10px 14px;margin-bottom:14px;font-family:var(--mono);font-size:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap`;
+  b.innerHTML='';
+  const s=document.createElement('span');s.textContent=text;s.style.flex='1 1 260px';b.appendChild(s);
+  if(actionHtml)b.insertAdjacentHTML('beforeend',actionHtml);
+}
+
+// ── Sauvegardes, versions, archives ───────────────────────────────────────
+function downloadJSON(obj,filename){
+  const blob=new Blob([JSON.stringify(obj,null,1)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+function downloadBackup(){downloadJSON(state,`budget-sauvegarde-${today()}.json`);}
+function backupMsg(text,color){
+  const m=document.getElementById('backup-msg');
+  m.style.display=text?'block':'none';m.style.color=color||'var(--text2)';m.textContent=text||'';
+}
+
+// Accepte : l'état brut, la réponse de load ({status,data:"..."}), ou le contenu de la cellule du Sheet
+function parseBackupText(text){
+  text=text.trim();
+  if(text.charAt(0)==='J')text=text.slice(1); // cellule au format v2 (préfixe "J")
+  let o=JSON.parse(text);
+  if(o&&typeof o.data==='string')o=JSON.parse(o.data);
+  if(typeof o==='string')o=JSON.parse(o);
+  return normalizeState(o);
+}
+function normalizeState(o){
+  if(!o||!Array.isArray(o.operations))throw new Error('pas de liste "operations"');
+  o.recurrents=o.recurrents||{credit:[],debit:[]};
+  o.recurrents.credit=o.recurrents.credit||[];o.recurrents.debit=o.recurrents.debit||[];
+  o.futures=o.futures||[];
+  if(typeof o.soldeDepart!=='number')o.soldeDepart=parseFloat(o.soldeDepart)||0;
+  return o;
+}
+
+// Affiche un état en lecture seule. restorable : propose de le remettre comme état actuel.
+function enterViewMode(o,label,restorable){
+  viewOnly=true;
+  clearTimeout(saveTimer);
+  state=o;state.operations=migrateRangesToDaily(state.operations);
+  resyncNidFromState();
+  monthFilter='all';
+  const ops=state.operations;
+  const range=ops.length?`du ${fmtD(ops[0].dateStart)} au ${fmtD(ops[ops.length-1].dateStart)}`:'vide';
+  const canRestore=restorable&&dataReady&&serverRev!==null;
+  showBanner('view-banner',`Mode consultation : ${label} (${ops.length} lignes, ${range}). Rien n'est enregistré tant que tu ne restaures pas.`,'blue',
+    (canRestore?'<button class="btn btn-sm" id="restore-btn" onclick="restoreViewed(this)">Restaurer cette version</button>':'')+
+    '<button class="btn btn-sm btn-primary" onclick="location.reload()">Revenir à mes données</button>');
+  setSync('consultation','warn');
+  unblockSuivi();
+  render();showTab('suivi');window.scrollTo(0,0);
+}
+// Restauration en 2 clics. Réversible : le serveur garde une copie de l'état actuel avant d'écraser.
+function restoreViewed(btn){
+  if(!btn.dataset.armed){
+    btn.dataset.armed='1';btn.style.color='var(--red)';
+    btn.textContent="Confirmer : remplace TOUTES tes données actuelles";
+    setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.style.color='';btn.textContent='Restaurer cette version';}},5000);
+    return;
+  }
+  viewOnly=false;pendingReason='restore';
+  const b=document.getElementById('view-banner');if(b)b.remove();
+  render();save();
+}
+
+function viewBackupFile(input){
+  const f=input.files&&input.files[0];if(!f)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    let o;
+    try{o=parseBackupText(String(reader.result));}
+    catch(e){backupMsg('Fichier illisible : '+e.message,'var(--red)');input.value='';return;}
+    backupMsg('');
+    enterViewMode(o,`« ${f.name} »`,true);
+  };
+  reader.readAsText(f);
+}
+
+const REASONS={save:'modif',archive:'avant archivage',restore:'avant restauration'};
+async function listVersions(){
+  const box=document.getElementById('versions-list');
+  box.innerHTML='<div class="hint">chargement...</div>';box.style.display='block';
+  try{
+    const j=await api('listVersions');
+    if(j.status!=='ok')throw new Error(j.message||'erreur');
+    if(!j.versions.length){box.innerHTML='<div class="hint">Aucune version enregistrée pour l\'instant (elles se créent au fil des sauvegardes).</div>';return;}
+    box.innerHTML=`<table class="rec-tbl"><tbody>${j.versions.map(v=>{
+      const d=new Date(v.date);
+      const ds=isNaN(d)?v.date:d.toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+      return `<tr><td class="mono">${ds}</td><td class="mono" style="color:var(--text3)">${v.nOps} lignes · ${REASONS[v.reason]||v.reason}</td>
+        <td style="text-align:right"><button class="btn btn-sm" onclick="openVersion('${v.rev}','${ds}')">Ouvrir</button></td></tr>`;}).join('')}</tbody></table>`;
+  }catch(e){box.innerHTML=`<div class="hint" style="color:var(--red)">Impossible de lister les versions : ${e.message}</div>`;}
+}
+async function openVersion(rev,label){
+  try{
+    const j=await api('loadVersion',{rev});
+    if(j.status!=='ok')throw new Error(j.message||'erreur');
+    enterViewMode(parseBackupText(j.data),`version du ${label}`,true);
+  }catch(e){backupMsg('Impossible d\'ouvrir cette version : '+e.message,'var(--red)');}
+}
+async function viewArchives(){
+  backupMsg('chargement des archives...');
+  try{
+    const j=await api('loadArchive');
+    if(j.status!=='ok')throw new Error(j.message||'erreur');
+    if(!j.ops.length){backupMsg('Aucune ligne archivée pour l\'instant.');return;}
+    backupMsg('');
+    const rec=state.recurrents;
+    enterViewMode(normalizeState({soldeDepart:j.soldeAvant,soldeDateRef:null,operations:j.ops,recurrents:rec,futures:[]}),'archives',false);
+  }catch(e){backupMsg('Impossible de charger les archives : '+e.message,'var(--red)');}
 }
 
 // ── Utils ─────────────────────────────────────────────────────────────────
@@ -606,15 +793,23 @@ function renderOps(){
     if(op.groupId){
       const gid=op.groupId;
       const groupStartIdx=i;
+      // Un bloc s'arrête dès qu'on change de plage OU qu'on passe la frontière d'aujourd'hui :
+      // une plage à cheval sur aujourd'hui est coupée en deux pour que le séparateur
+      // "prévisionnel" tombe au bon endroit (avant, il partait après toute la plage).
+      const sideFuture=op.dateStart>t;
       let j=i;
-      while(j<state.operations.length && state.operations[j].groupId===gid){j++;}
+      while(j<state.operations.length && state.operations[j].groupId===gid && (state.operations[j].dateStart>t)===sideFuture){j++;}
       const groupOps=state.operations.slice(groupStartIdx,j);
       const g=groupTotals[gid];
       const isOpen=openGroups.has(gid);
 
       let runAfterGroup=run;
       groupOps.forEach(o=>{runAfterGroup=o.type==='credit'?runAfterGroup+o.amt:runAfterGroup-o.amt;});
-      const groupIsFuture=op.dateStart>t;
+      // Totaux du BLOC affiché (et pas de toute la plage, qui peut être découpée en plusieurs blocs)
+      const fragNet=runAfterGroup-run;
+      const fragFirst=groupOps[0].dateStart,fragLast=groupOps[groupOps.length-1].dateStart;
+      const isPartial=groupOps.length<g.count;
+      const groupIsFuture=sideFuture;
       const tint=monthTintClass(op.dateStart);
 
       if(matchesFilter){
@@ -623,12 +818,12 @@ function renderOps(){
         head.className='group-head '+tint+(groupIsFuture?' future-row':'');
         head.innerHTML=`
           <td><div class="cell"><button class="grp-toggle" onclick="toggleGroup('${gid}')">${isOpen?'▾':'▸'}</button></div></td>
-          <td><div class="cell"><span class="badge-range${groupIsFuture?' future':''}">${groupIsFuture?'⏳':'📅'} ${fmtD(g.range[0])} → ${fmtD(g.range[1])}</span></div></td>
-          <td><div class="cell" style="font-size:13px">${g.label} <span style="color:var(--text3);font-family:var(--mono);font-size:11px">(${g.count}j)</span></div></td>
-          <td><div class="cell"><div class="ttog"><button class="${g.type==='debit'?'dep':'rev'}">${g.type==='debit'?'Dép.':'Rev.'}</button></div></div></td>
-          <td><div class="cell" style="justify-content:flex-end"><span class="${g.type==='credit'?'amt-rev':'amt-dep'}" style="font-weight:500">${g.amt.toFixed(2)}</span></div></td>
+          <td><div class="cell"><span class="badge-range${groupIsFuture?' future':''}" title="Plage complète : ${fmtD(g.range[0])} → ${fmtD(g.range[1])}">${groupIsFuture?'⏳':'📅'} ${fragFirst===fragLast?fmtD(fragFirst):fmtD(fragFirst).slice(0,5)+' → '+fmtD(fragLast).slice(0,5)}</span></div></td>
+          <td><div class="cell" style="font-size:13px">${g.label} <span style="color:var(--text3);font-family:var(--mono);font-size:11px">(${groupOps.length}j${isPartial?` sur ${g.count} · total ${Math.abs(g.amt).toFixed(2)}`:''})</span></div></td>
+          <td><div class="cell"><div class="ttog"><button class="${fragNet<0?'dep':'rev'}">${fragNet<0?'Dép.':'Rev.'}</button></div></div></td>
+          <td><div class="cell" style="justify-content:flex-end"><span class="${fragNet<0?'amt-dep':'amt-rev'}" style="font-weight:500">${Math.abs(fragNet).toFixed(2)}</span></div></td>
           <td><div class="cell solde ${runAfterGroup>=0?'pos':'neg'}" style="justify-content:flex-end">${fmt(runAfterGroup)}</div></td>
-          <td><div class="cell"><button class="btn btn-ghost btn-sm" onclick="delGroup('${gid}')">✕</button></div></td>
+          <td><div class="cell"><button class="btn btn-ghost btn-sm" title="Supprimer toute la plage (${g.count} lignes)" onclick="delGroupAsk(this,'${gid}')">✕</button></div></td>
         `;
         tb.appendChild(head);
       }
@@ -701,6 +896,13 @@ function toggleGroup(gid){
   renderOps();
 }
 
+// Le ✕ d'un bloc supprime TOUTE la plage (ex: 31 lignes) : confirmation en 2 clics
+function delGroupAsk(btn,gid){
+  if(btn.dataset.armed){delGroup(gid);return;}
+  const n=state.operations.filter(o=>o.groupId===gid).length;
+  btn.dataset.armed='1';btn.textContent=`Suppr. ${n}j ?`;btn.style.color='var(--red)';
+  setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent='✕';btn.style.color='';}},3000);
+}
 function delGroup(gid){
   setTimeout(()=>{
     state.operations=state.operations.filter(o=>o.groupId!==gid);
@@ -712,7 +914,15 @@ function editF(idx,field,el){
   const op=state.operations[idx];if(!op)return;
   const v=el.innerText.trim().replace(/\s+/g,'');
   if(field==='amt'){const n=parseFloat(v.replace(',','.'));if(!isNaN(n)&&n>0)op.amt=n;}
-  else if(field==='dateStart'){const p=v.split('/');if(p.length===3&&p[0]&&p[1]&&p[2])op.dateStart=`${p[2]}-${p[1].padStart(2,'0')}-${p[0].padStart(2,'0')}`;}
+  else if(field==='dateStart'){
+    const p=v.split('/');
+    if(p.length===3&&p[0]&&p[1]&&/^\d{4}$/.test(p[2])){
+      op.dateStart=`${p[2]}-${p[1].padStart(2,'0')}-${p[0].padStart(2,'0')}`;
+      // Retri chronologique (tri stable : l'ordre manuel d'un même jour est conservé),
+      // sinon solde cumulé et séparateur "prévisionnel" se décalent
+      state.operations.sort((a,b)=>a.dateStart<b.dateStart?-1:a.dateStart>b.dateStart?1:0);
+    }
+  }
   else if(field==='desc'){const dv=el.innerText.trim();if(dv)op.desc=dv;}
   render();save();
 }
@@ -988,9 +1198,11 @@ function resetArchiveBtn(){
   const msg=document.getElementById('archive-msg');
   if(msg)msg.style.display='none';
 }
-function archiveBefore(){
+async function archiveBefore(){
   const cutoff=document.getElementById('archive-date').value;
   if(!cutoff)return;
+  const btnA=document.getElementById('archive-btn');
+  if(btnA.disabled)return;
 
   if(!archivePending){
     // Premier clic : demande confirmation dans la page (pas de popup, bloquée en iframe)
@@ -999,19 +1211,40 @@ function archiveBefore(){
     btn.textContent='Confirmer ?';
     const msg=document.getElementById('archive-msg');
     msg.style.display='block';
-    msg.textContent=`Clique à nouveau pour confirmer : tout avant le ${fmtD(cutoff)} sera supprimé et le solde de départ recalculé.`;
+    msg.textContent=`Clique à nouveau pour confirmer : tout avant le ${fmtD(cutoff)} sera déplacé dans l'onglet "archive" du Sheet (consultable via Récurrents > Sauvegardes) et le solde de départ recalculé. Une sauvegarde JSON complète est aussi téléchargée.`;
     return;
   }
 
   // Deuxième clic : exécution réelle
   archivePending=false;
+  const msg=document.getElementById('archive-msg');
+  if(viewOnly||!dataReady||serverRev===null){
+    msg.style.display='block';msg.textContent="Archivage impossible : données pas synchronisées avec le Sheet (hors ligne ou en consultation). Recharge la page.";
+    btnA.textContent='Archiver';return;
+  }
+  // Filet de sécurité n°1 : état complet téléchargé + copie locale
+  const snapshot=JSON.parse(JSON.stringify(state));
+  downloadJSON(snapshot,`budget-avant-archivage-${cutoff}.json`);
+  try{localStorage.setItem('bk-avant-archivage-'+cutoff,JSON.stringify(snapshot));}catch(e){}
   const dayBefore=dateAdd(cutoff,-1);
   const newSoldeDepart=soldeAtDate(dayBefore);
+  const keep=o=>(o.dateEnd||o.dateStart)>=cutoff;
+  const removed=state.operations.filter(o=>!keep(o));
 
-  state.operations=state.operations.filter(o=>{
-    const endRef=o.dateEnd||o.dateStart;
-    return endRef>=cutoff;
-  });
+  // Filet n°2 : les lignes sont d'abord écrites dans l'onglet "archive". Si ça échoue, on ne supprime rien.
+  btnA.disabled=true;btnA.textContent='Archivage...';
+  try{
+    const j=await api('archive',{ops:JSON.stringify(removed),cutoff,soldeAvant:state.soldeDepart});
+    if(j.status!=='ok'||j.added===undefined)throw new Error(j.message||'script Apps Script pas à jour');
+  }catch(e){
+    btnA.disabled=false;btnA.textContent='Archiver';
+    msg.style.display='block';msg.textContent=`Archivage annulé, rien n'a été supprimé : ${e.message}.`;
+    return;
+  }
+  btnA.disabled=false;
+
+  state.operations=state.operations.filter(keep);
+  pendingReason='archive'; // le serveur garde aussi une version complète juste avant d'écraser
 
   state.soldeDepart=Math.round(newSoldeDepart*100)/100;
   state.soldeDateRef=cutoff;
