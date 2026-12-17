@@ -102,8 +102,7 @@ button,input{font:inherit;color:inherit}
 .day{border-top:1px solid var(--grid);padding:10px 0;border-radius:8px}
 .day.first{border-top:none}
 .day.sel{background:linear-gradient(90deg,rgba(37,125,224,.06),transparent);margin:0 -18px;padding:10px 18px}
-.day.empty{display:none}
-.daylist.is-dragging .day.empty{display:block;padding:6px 0}
+.day.empty{padding:5px 0}
 .day.over{background:rgba(37,125,224,.09);margin:0 -18px;padding-left:18px;padding-right:18px}
 .day-hd{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin-bottom:4px;cursor:pointer}
 .day-hd .d{font-weight:600;font-size:13px;text-transform:capitalize}
@@ -127,6 +126,20 @@ button,input{font:inherit;color:inherit}
 .late-t{color:#7a5200}
 .mark{width:8px;height:8px;border-radius:50%;flex:none}
 .env-note{font-size:12px;color:var(--ink-3);padding-top:2px}
+.cur{border:1px dashed var(--axis);background:none;border-radius:999px;padding:1px 9px;font-size:11.5px;color:var(--ink-2);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cur:hover{border-color:var(--series);color:var(--ink)}
+.cur.set{border:1px solid var(--series);background:var(--info-bg);color:var(--info);font-weight:500}
+.cur-in{width:78px;height:24px;border:1px solid var(--series);border-radius:999px;padding:0 9px;font-size:12px;background:#fff;outline:none;font-variant-numeric:tabular-nums}
+.envbar{padding:14px 18px;margin-bottom:14px}
+.env-grid{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;margin-top:8px}
+.stepper{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.stepper .m{color:var(--ink-2);min-width:62px;display:inline-block}
+.stepper .m::first-letter{text-transform:uppercase}
+.stepper button{width:32px;height:34px;border-radius:9px;border:1px solid var(--ring);background:var(--surface);cursor:pointer;font-size:17px;line-height:1}
+.stepper button:hover{background:var(--surface-2)}
+.stepper input{width:76px;height:34px;text-align:center;border:1px solid var(--ring);border-radius:9px;background:var(--surface-2);font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+.stepper small{color:var(--ink-2);font-size:11.5px;white-space:nowrap}
+.env-sum{font-size:12.5px;color:var(--ink-2);margin-top:10px;line-height:1.5}
 .divider{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--ink-2);margin:10px 0 4px}
 .divider::before,.divider::after{content:"";flex:1;border-top:1.5px dashed var(--axis)}
 .empty-msg{color:var(--ink-2);font-size:13px;padding:8px 0}
@@ -201,7 +214,6 @@ button,input{font:inherit;color:inherit}
   .seg-mode{order:2}
   .month-nav{order:3;margin-left:0;width:100%;justify-content:space-between}
   .month-nav h1{min-width:0;flex:1;font-size:16px;overflow:hidden;text-overflow:ellipsis}
-  .day-hd .b small{display:none}
   .row .amt{min-width:0}
   .top .btn.primary{display:none}
   .fab{display:block}
@@ -262,6 +274,8 @@ button,input{font:inherit;color:inherit}
       <div class="chart" id="chart"></div>
     </section>
 
+    <section class="card envbar" id="env"></section>
+
     <section class="card year">
       <div class="card-hd"><h2 id="year-title"></h2><span class="hint">Clique une colonne pour l'ouvrir</span></div>
       <div class="ychart" id="ychart"></div>
@@ -277,7 +291,6 @@ button,input{font:inherit;color:inherit}
           <div class="card-hd"><h2>Prélèvements et revenus de la période</h2></div>
           <div id="rec"></div>
         </section>
-        <section class="card env" id="env"></section>
         <section class="card mine">
           <div class="card-hd"><h2>Mes récurrents</h2><button class="btn sm right" id="rec-new">+ Nouveau</button></div>
           <div id="mine"></div>
@@ -390,9 +403,15 @@ function normalizeState(o){
   o.recOverrides=o.recOverrides&&typeof o.recOverrides==='object'?o.recOverrides:{}; // "idRécurrent|aaaa-mm" -> {amt, day}
   o.recIgnored=Array.isArray(o.recIgnored)?o.recIgnored:[];                          // "idRécurrent|aaaa-mm"
   o.recDone=Array.isArray(o.recDone)?o.recDone:[];                                   // déjà saisis dans des lignes archivées
-  o.envByMonth=o.envByMonth&&typeof o.envByMonth==='object'?o.envByMonth:{};         // "aaaa-mm" -> € (mois sans plage)
-  if(typeof o.envDefault!=='number')o.envDefault=620;                                 // estimation par défaut / mois
-  o.operations=migrateRangesToDaily(o.operations);
+  // Dépenses courantes estimées, en € par jour : par défaut, puis propre à un mois, puis propre à un jour
+  if(typeof o.envDaily!=='number')o.envDaily=typeof o.envDefault==='number'?r2(o.envDefault/31):20;
+  o.envDailyByMonth=o.envDailyByMonth&&typeof o.envDailyByMonth==='object'?o.envDailyByMonth:{}; // "aaaa-mm" -> €/jour
+  o.envDay=o.envDay&&typeof o.envDay==='object'?o.envDay:{};                                      // "aaaa-mm-jj" -> €
+  if(o.envByMonth&&typeof o.envByMonth==='object')Object.entries(o.envByMonth).forEach(([k,v])=>{ // ancien format : total du mois
+    if(o.envDailyByMonth[k]==null){const[y,m]=k.split('-').map(Number);o.envDailyByMonth[k]=v/dimOf(y,m);}
+  });
+  delete o.envByMonth;delete o.envDefault;
+  o.operations=groupsToDaily(o,migrateRangesToDaily(o.operations));
   return o;
 }
 // Anciennes plages (dateEnd) éclatées en lignes journalières
@@ -410,6 +429,27 @@ function migrateRangesToDaily(ops){
   out.sort((a,b)=>a.dateStart<b.dateStart?-1:a.dateStart>b.dateStart?1:0);
   return out;
 }
+// Anciennes plages journalières ("Décembre", "frais") : deviennent un montant par jour, mêmes soldes
+function groupsToDaily(o,ops){
+  const byMonth={};
+  ops.forEach(op=>{if(!op.groupId)return;const k=op.dateStart.slice(0,7),d=op.dateStart;
+    (byMonth[k]=byMonth[k]||{})[d]=(byMonth[k][d]||0)+(op.type==='credit'?-op.amt:op.amt);});
+  Object.entries(byMonth).forEach(([k,dates])=>{
+    const[y,m]=k.split('-').map(Number),n=dimOf(y,m),list=Object.entries(dates);
+    if(list.length===n){ // plage sur tout le mois : le montant le plus fréquent devient celui du mois, les autres jours gardent le leur
+      const cnt={};list.forEach(([,v])=>{const x=r2(v);cnt[x]=(cnt[x]||0)+1;});
+      const per=+Object.keys(cnt).sort((x,y)=>cnt[y]-cnt[x]||Math.abs(x-o.envDaily)-Math.abs(y-o.envDaily))[0];
+      const base=o.envDailyByMonth[k]!=null?o.envDailyByMonth[k]:Math.abs(per-o.envDaily)>0.004?(o.envDailyByMonth[k]=per):o.envDaily;
+      list.forEach(([d,v])=>{if(o.envDay[d]==null&&Math.abs(v-base)>0.004)o.envDay[d]=v;});
+    }else{ // plage partielle : les jours couverts gardent leur montant, les autres restaient à 0
+      if(o.envDailyByMonth[k]==null)o.envDailyByMonth[k]=0;
+      list.forEach(([d,v])=>{if(o.envDay[d]==null)o.envDay[d]=v;});
+    }
+  });
+  return ops.filter(op=>!op.groupId);
+}
+const envOf=d=>{const v=state.envDay[d];if(v!=null)return v;const m=state.envDailyByMonth[d.slice(0,7)];return m!=null?m:state.envDaily;};
+const envMonthOf=k=>state.envDailyByMonth[k]!=null?state.envDailyByMonth[k]:state.envDaily;
 // Prochain identifiant sûr, calculé sur les données chargées (jamais de doublon entre sessions)
 function resyncNidFromState(){
   let m=nid;
@@ -597,7 +637,7 @@ async function viewArchives(){
     if(j.status!=='ok')throw new Error(j.message||'erreur');
     if(!j.ops.length){setMsg('backup-msg',"Aucune ligne archivée pour l'instant.");return;}
     setMsg('backup-msg','');
-    enterViewMode(normalizeState({soldeDepart:j.soldeAvant,soldeDateRef:null,operations:j.ops,recurrents:state.recurrents,futures:[]}),'archives',false);
+    enterViewMode(normalizeState({soldeDepart:j.soldeAvant,soldeDateRef:null,operations:j.ops,recurrents:state.recurrents,futures:[],envDaily:0}),'archives',false);
   }catch(e){setMsg('backup-msg','Impossible de charger les archives : '+e.message,true);}
 }
 // Archivage en 2 clics, jamais destructif : sauvegarde téléchargée + lignes écrites dans l'onglet "archive" AVANT suppression
@@ -620,6 +660,9 @@ async function archiveBefore(){
   store.set('bk-avant-archivage-'+cutoff,JSON.stringify(snapshot));
   const newSolde=r2(T.by[addDays(cutoff,-1)].end); // inclut les dépenses courantes estimées de la période archivée
   const removed=state.operations.filter(o=>o.dateStart<cutoff);
+  // Les dépenses courantes de la période archivée partent aussi dans l'archive, une ligne par jour
+  for(let d=T.first;d<cutoff;d=addDays(d,1)){const v=r2(envOf(d));if(Math.abs(v)>0.004)removed.push({id:nid++,dateStart:d,dateEnd:null,desc:'Dépenses courantes (estimation)',type:v>0?'debit':'credit',amt:Math.abs(v)});}
+  removed.sort((a,b)=>a.dateStart<b.dateStart?-1:a.dateStart>b.dateStart?1:0);
   const recsNow=Object.values(T.meta).flatMap(M=>M.recs);
   const doneKeys=recsNow.filter(x=>x.status==='saisi'&&x.real.some(o=>o.dateStart<cutoff)).map(x=>x.key);
   const stillLate=recsNow.filter(x=>x.status==='retard'&&x.date<cutoff&&x.k===cutoff.slice(0,7));
@@ -634,8 +677,9 @@ async function archiveBefore(){
   state.operations=state.operations.filter(o=>o.dateStart>=cutoff);
   doneKeys.forEach(k=>{if(!state.recDone.includes(k))state.recDone.push(k);});
   stillLate.forEach(x=>{state.recOverrides[x.key]={amt:x.amt,day:+cutoff.slice(8)};}); // toujours attendus : restent comptés
-  // Les estimations des mois entièrement archivés n'ont plus d'usage
-  Object.keys(state.envByMonth).forEach(k=>{if(k<cutoff.slice(0,7))delete state.envByMonth[k];});
+  // Les estimations de la période archivée n'ont plus d'usage
+  Object.keys(state.envDay).forEach(d=>{if(d<cutoff)delete state.envDay[d];});
+  Object.keys(state.envDailyByMonth).forEach(k=>{if(k<cutoff.slice(0,7))delete state.envDailyByMonth[k];});
   state.soldeDepart=newSolde;state.soldeDateRef=cutoff;pendingReason='archive';
   $('archive-date').value='';setMsg('archive-msg',`Archivé : ${removed.length} lignes. Nouveau solde de départ : ${eur(newSolde,true)} au ${dFull(cutoff)}.`);
   fillSettings();commit('Archivage fait');
@@ -666,15 +710,6 @@ const periodLabel=p=>mode==='mois'?monthLabel(p.start.slice(0,7)):`${dDM(p.start
 // Fenêtre d'un récurrent : "entre le day et le dayMax" ; dépense comptée au plus tôt, rentrée au plus tard
 const winOf=r=>({a:r.day,b:Math.max(r.day,r.dayMax||r.day)});
 const winTxt=r=>{const w=winOf(r);return w.b>w.a?`entre le ${w.a} et le ${w.b}`:`le ${w.a}`;};
-const groupOpsOf=k=>state.operations.filter(o=>o.groupId&&o.dateStart.startsWith(k));
-// Dépenses courantes estimées d'un mois : plage saisie si elle existe, sinon estimation du mois, sinon défaut
-function monthEnv(k){
-  const g=groupOpsOf(k);
-  if(g.length)return {src:'plage',total:r2(g.reduce((a,o)=>a+(o.type==='credit'?-o.amt:o.amt),0)),label:g[0].groupLabel||g[0].desc};
-  if(state.envByMonth[k]!=null)return {src:'mois',total:state.envByMonth[k]};
-  return {src:'defaut',total:state.envDefault};
-}
-
 let T=null;
 function build(){
   TODAY=today();
@@ -703,8 +738,7 @@ function build(){
       recs.push({r,type,k,key,amt,date:real.length?real[0].dateStart:date,real,status,ov:!!ov,hasWin,winEnd,waiting:status==='retard'&&hasWin&&TODAY<=winEnd});
     }));
     recs.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
-    const env=monthEnv(k);
-    meta[k]={n,env,recs};
+    meta[k]={n,recs};
   });
   const lk=months[months.length-1];const[ly,lm]=lk.split('-').map(Number);
   const last=`${lk}-${pad(dimOf(ly,lm))}`;
@@ -716,14 +750,12 @@ function build(){
   for(let d=first;d<=last;d=addDays(d,1)){
     const M=meta[d.slice(0,7)];const real=opsBy[d]||[];
     const items=real.filter(o=>!o.groupId).map(o=>({kind:'real',id:o.id,desc:o.desc,amt:o.amt,type:o.type,future:d>TODAY}));
-    let env,envVirtual=false;
-    if(M.env.src==='plage')env=real.filter(o=>o.groupId).reduce((a,o)=>a+(o.type==='credit'?o.amt:-o.amt),0);
-    else{env=-M.env.total/M.n;envVirtual=true;}
+    const env=-envOf(d),envSet=state.envDay[d]!=null;
     M.recs.filter(x=>x.status==='prevu'&&x.date===d).forEach(x=>items.push({kind:'prevu',hasWin:x.hasWin,win:winTxt(x.r),key:x.key,recId:x.r.id,k:x.k,desc:x.r.desc,amt:x.amt,type:x.type,future:true,ov:x.ov}));
     if(d===TOMORROW)late.forEach(x=>items.push({kind:'prevu',late:true,waiting:x.waiting,winEnd:x.winEnd,hasWin:x.hasWin,win:winTxt(x.r),planned:x.date,key:x.key,recId:x.r.id,k:x.k,desc:x.r.desc,amt:x.amt,type:x.type,future:true,ov:x.ov}));
     items.forEach(e=>{bal+=e.type==='credit'?e.amt:-e.amt;});
     bal+=env;
-    days.push({date:d,end:r2(bal),items,env,envVirtual});
+    days.push({date:d,end:r2(bal),items,env,envSet});
   }
   const periods=[];let p=periodOf(first);
   while(p.end<=last){periods.push(p);p=periodOf(addDays(p.end,1));}
@@ -733,7 +765,7 @@ const curP=()=>T.periods.find(p=>p.start===curStart);
 const pDays=p=>T.days.filter(d=>d.date>=p.start&&d.date<=p.end);
 
 // ══ Rendu ════════════════════════════════════════════════════════════════════
-function render(){
+function render(skipEnv){
   build();
   const ps=T.periods;
   if(!ps.some(p=>p.start===curStart))curStart=(ps.find(p=>TODAY>=p.start&&TODAY<=p.end)||ps[0]).start;
@@ -744,7 +776,7 @@ function render(){
   $('mode-mois').classList.toggle('on',mode==='mois');$('mode-paie').classList.toggle('on',mode==='paie');
   $('chart-hint').textContent=P.start<T.first?`Survole ou clique un jour · tes données commencent le ${dShort(T.first)}`:'Survole ou clique un jour';
   $('year-title').textContent=mode==='mois'?'Fin de mois sur 12 mois':'Veille de paie sur 12 périodes';
-  renderTiles();renderChart();renderYear();renderDays();renderRec();renderEnv();renderMine();
+  renderTiles();renderChart();renderYear();renderDays();renderRec();if(skipEnv)envSum();else renderEnv();renderMine();
 }
 function goTo(date){curStart=periodOf(date).start;selDay=date;render();}
 function money(v){
@@ -852,7 +884,7 @@ function renderChart(){
       el('div',{class:'t-val'},money(d.end)),
       el('div',{class:'t-date'},dLong(d.date)+(d.date>TODAY?' · prévu':'')),
       ...d.items.map(e=>el('div',{class:'t-row'},el('span',{},e.desc+(e.late?' (en retard)':e.kind==='prevu'?' (prévu)':'')),el('span',{class:e.type==='credit'?'ok':''},(e.type==='credit'?'+':'−')+eur(e.amt,true)))),
-      Math.abs(d.env)>0.004?el('div',{class:'t-row t-muted'},el('span',{},d.envVirtual?'dépenses courantes (estim.)':'dépenses courantes'),el('span',{},(d.env>0?'+':'−')+eur(Math.abs(d.env),true))):null
+      Math.abs(d.env)>0.004?el('div',{class:'t-row t-muted'},el('span',{},d.envSet?'dépenses courantes (mis à la main)':'dépenses courantes (estim.)'),el('span',{},(d.env>0?'+':'−')+eur(Math.abs(d.env),true))):null
     ].filter(Boolean));
     tip.style.opacity=1;
     const tw=tip.offsetWidth,th=tip.offsetHeight;
@@ -915,24 +947,44 @@ function clearDropMarks(){document.querySelectorAll('.drop-before,.over').forEac
 function renderDays(){
   const box=$('days');box.replaceChildren();
   $('days-hint').textContent=window.matchMedia('(pointer:fine)').matches?'clic sur une ligne pour la modifier · glisse-la pour la déplacer':'touche une ligne pour la modifier';
-  let dividerDone=false,firstShown=true,any=false;
+  let dividerDone=false,first=true;
   pDays(curP()).forEach(d=>{
-    const visible=d.items.length||d.date===selDay||d.date===TODAY;
-    if(!dividerDone&&d.date>TODAY&&any){box.appendChild(el('div',{class:'divider'},'à partir de demain : prévu'));dividerDone=true;firstShown=true;}
-    const envTxt=Math.abs(d.env)>0.004?`dont ${eur(Math.abs(d.env))} de courant${d.envVirtual?' (estim.)':''}`:'';
-    const dayEl=el('div',{class:'day'+(visible?'':' empty')+(visible&&firstShown?' first':'')+(d.date===selDay?' sel':''),'data-date':d.date},
+    if(!dividerDone&&d.date>TODAY&&!first){box.appendChild(el('div',{class:'divider'},'à partir de demain : prévu'));dividerDone=true;first=true;}
+    const v=-d.env;
+    const cur=el('button',{type:'button',class:'cur'+(d.envSet?' set':''),title:d.envSet?'Dépenses courantes mises à la main pour ce jour : clique pour changer':'Dépenses courantes estimées : clique pour mettre le vrai montant de ce jour',
+      'aria-label':`Dépenses courantes du ${dLong(d.date)} : ${eur(v,true)}, modifier`,onclick:e=>{e.stopPropagation();editDayEnv(cur,d.date);}},
+      `courant ${eur(v,v%1!==0)}${d.envSet?' ✎':''}`);
+    const dayEl=el('div',{class:'day'+(d.items.length?'':' empty')+(first?' first':'')+(d.date===selDay?' sel':''),'data-date':d.date},
       el('div',{class:'day-hd',onclick:()=>{selDay=d.date;render();}},
         el('span',{class:'d'},d.date===TODAY?`aujourd'hui, ${dDay(d.date)}`:dDay(d.date)),
         el('button',{type:'button',class:'day-add',title:'Ajouter une ligne ce jour-là','aria-label':`Ajouter une ligne le ${dLong(d.date)}`,onclick:e=>{e.stopPropagation();sheetAdd(d.date);}},'+'),
-        el('span',{class:'b'},el('small',{},envTxt),money(d.end))),
-      ...d.items.map(e=>rowEl(e,d.date)),
-      !d.items.length?el('div',{class:'env-note'},'pas de ligne ce jour-là'):null);
-    if(visible){any=true;firstShown=false;}
+        el('span',{class:'b'},cur,' ',money(d.end))),
+      ...d.items.map(e=>rowEl(e,d.date)));
+    first=false;
     dayEl.addEventListener('dragover',ev=>{if(!drag)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';if(!dayEl.classList.contains('over')){clearDropMarks();dayEl.classList.add('over');}});
     dayEl.addEventListener('drop',ev=>{if(!drag)return;ev.preventDefault();dropOn(d.date,null);});
     box.appendChild(dayEl);
   });
-  if(!any)box.appendChild(el('div',{class:'empty-msg'},'Aucune ligne sur cette période.'));
+}
+// Montant courant d'un jour, tapé à la main (vide = revenir à l'estimation)
+function editDayEnv(btn,date){
+  if(!canEdit())return;
+  const inp=el('input',{class:'cur-in',inputmode:'decimal','aria-label':`Dépenses courantes du ${dLong(date)}`,placeholder:'estim.'});
+  inp.value=String(r2(envOf(date))).replace('.',',');
+  let done=false;
+  const finish=ok=>{
+    if(done)return;done=true;
+    if(!ok){render();return;}
+    const raw=inp.value.trim(),est=envMonthOf(date.slice(0,7));
+    if(raw===''){delete state.envDay[date];selDay=date;commit(`${dDM(date)} : retour à l'estimation (${eur(est,est%1!==0)})`);return;}
+    const v=parseAmt(raw);if(isNaN(v)){render();toast('Montant invalide');return;}
+    if(Math.abs(v-est)<0.005)delete state.envDay[date];else state.envDay[date]=v;
+    selDay=date;commit(`Courant du ${dDM(date)} : ${eur(v,v%1!==0)}`);
+  };
+  inp.addEventListener('click',e=>e.stopPropagation());
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish(true);}else if(e.key==='Escape'){e.preventDefault();finish(false);}});
+  inp.addEventListener('blur',()=>finish(true));
+  btn.replaceWith(inp);inp.focus();inp.select();
 }
 function rowEl(e,date){
   const pillTxt=e.waiting?`attendu d'ici le ${dShort(e.winEnd)}`:e.late?`en retard · prévu le ${dShort(e.planned)}`:e.ov?'prévu · modifié ce mois':e.hasWin?`prévu · ${e.win}`:'récurrent prévu';
@@ -1014,37 +1066,49 @@ function renderRec(){
   });
 }
 
-// ── Dépenses courantes (estimation) ──
+// ── Dépenses courantes : € par jour, réglables en direct ──
+const fmtIn=v=>String(r2(v)).replace('.',',');
+function stepper(label,value,onSet,aria){
+  const inp=el('input',{inputmode:'decimal','aria-label':aria});inp.value=fmtIn(value);
+  const apply=v=>{
+    if(!canEdit()){inp.value=fmtIn(value);return;}
+    v=Math.max(0,v);onSet(v);value=v;render(true);save();
+  };
+  inp.addEventListener('input',()=>{const v=parseAmt(inp.value);if(!isNaN(v)&&v>=0)apply(v);}); // la courbe suit pendant la frappe
+  inp.addEventListener('change',()=>{const v=parseAmt(inp.value);if(isNaN(v)||v<0){inp.value=fmtIn(value);return;}inp.value=fmtIn(v);});
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();}});
+  const step=dir=>{const v=dir>0?Math.floor(value+1e-9)+1:Math.ceil(value-1e-9)-1;inp.value=fmtIn(Math.max(0,v));apply(v);};
+  return el('div',{class:'stepper'},el('span',{class:'m'},label),
+    el('button',{type:'button','aria-label':`${aria} : moins 1 €`,onclick:()=>step(-1)},'−'),inp,
+    el('button',{type:'button','aria-label':`${aria} : plus 1 €`,onclick:()=>step(1)},'+'),
+    el('small',{},'€ / jour'));
+}
 function renderEnv(){
   const box=$('env'),days=pDays(curP());
-  const tot=-days.reduce((a,d)=>a+d.env,0);
   const months=[...new Set(days.map(d=>d.date.slice(0,7)))];
-  const lines=months.map(k=>{
-    const E=T.meta[k].env;
-    const inp=el('input',{class:'num-in',type:'number',min:'0',step:'10','aria-label':`Dépenses courantes de ${monthLabel(k)}`});
-    inp.value=Math.round(E.total);
-    inp.addEventListener('change',()=>{const v=parseAmt(inp.value);if(isNaN(v)||v<0){inp.value=Math.round(E.total);return;}setMonthEnv(k,v);});
-    const note=E.src==='plage'?`plage « ${E.label} »`:E.src==='mois'?'estimation du mois':'estimation par défaut';
-    return el('div',{class:'env-line'},el('span',{class:'m'},MONTHS[+k.slice(5)-1]),inp,el('small',{},'€ · '+note),
-      E.src==='mois'?el('button',{class:'link-btn',onclick:()=>{if(!canEdit())return;delete state.envByMonth[k];commit('Estimation par défaut rétablie');}},'par défaut'):null);
+  const items=[stepper('Par défaut',state.envDaily,v=>{state.envDaily=v;},'Dépenses courantes par défaut')];
+  months.forEach(k=>{
+    const own=state.envDailyByMonth[k]!=null,mName=MONTHS[+k.slice(5)-1];
+    const reset=()=>el('button',{type:'button',class:'link-btn',title:'Revenir au montant par défaut pour ce mois',onclick:()=>{if(!canEdit())return;delete state.envDailyByMonth[k];commit(`${mName} : retour au montant par défaut`);}},'= défaut');
+    let tag=own?reset():el('small',{style:'color:var(--ink-3)'},'(= défaut)');
+    const s=stepper(mName,envMonthOf(k),v=>{state.envDailyByMonth[k]=v;if(tag.tagName==='SMALL'){const r=reset();tag.replaceWith(r);tag=r;}},`Dépenses courantes de ${mName}`);
+    s.appendChild(tag);
+    items.push(s);
   });
-  const def=el('input',{class:'num-in',type:'number',min:'0',step:'10','aria-label':'Estimation par défaut par mois'});def.value=state.envDefault;
-  def.addEventListener('change',()=>{const v=parseAmt(def.value);if(isNaN(v)||v<0||!canEdit()){def.value=state.envDefault;return;}state.envDefault=v;commit('Estimation par défaut modifiée');});
   box.replaceChildren(
-    el('div',{class:'card-hd'},el('h2',{},'Dépenses courantes'),el('span',{class:'hint'},'estimation')),
-    el('div',{class:'big'},`${eur(tot)} `,el('span',{style:'font-size:13px;font-weight:400;color:var(--ink-2)'},`sur la période · ≈ ${eur(tot/days.length)}/jour`)),
-    ...lines,
-    el('div',{class:'env-line',style:'margin-top:12px'},el('span',{class:'m',style:'text-transform:none'},'Par défaut'),def,el('small',{},'€ / mois, pour les mois sans montant à eux')),
-    el('p',{},"Ça ne crée aucune ligne : la courbe descend jour après jour d'autant. Pour une plage déjà saisie, le nouveau total est réparti sur ses jours."));
+    el('div',{class:'card-hd'},el('h2',{},'Dépenses courantes'),el('span',{class:'hint'},'estimation de ce que tu dépenses chaque jour (courses, sorties…) : la courbe suit en direct')),
+    el('div',{class:'env-grid'},...items),
+    el('div',{class:'env-sum',id:'env-sum'}));
+  envSum();
 }
-function setMonthEnv(k,v){
-  if(!canEdit()){render();return;}
-  const g=groupOpsOf(k);
-  if(g.length){ // répartit le nouveau total sur les jours de la plage, le dernier absorbe l'arrondi
-    const per=r2(v/g.length);
-    g.forEach((o,i)=>{o.type='debit';o.amt=i===g.length-1?r2(v-per*(g.length-1)):per;});
-  }else state.envByMonth[k]=v;
-  commit(`Dépenses courantes de ${MONTHS[+k.slice(5)-1]} : ${eur(v)}`);
+function envSum(){
+  const box=$('env-sum');if(!box)return;
+  const days=pDays(curP()),tot=-days.reduce((a,d)=>a+d.env,0),set=days.filter(d=>d.envSet);
+  box.replaceChildren(
+    `Sur la période : ${eur(tot)} (≈ ${eur(tot/days.length,true)} / jour). `,
+    set.length?el('span',{},`${set.length} jour${set.length>1?'s':''} mis à la main · `,
+      el('button',{type:'button',class:'link-btn',onclick:()=>{if(!canEdit())return;set.forEach(d=>delete state.envDay[d.date]);commit('Jours remis sur l\'estimation');}},'tout remettre sur l\'estimation')):
+      "Pour un jour précis, clique « courant » sur ce jour dans la liste et tape le vrai montant.");
 }
 
 // ── Mes récurrents ──
