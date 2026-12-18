@@ -131,6 +131,32 @@ button,input{font:inherit;color:inherit}
 .cur.set{border:1px solid var(--series);background:var(--info-bg);color:var(--info);font-weight:500}
 .cur-in{width:78px;height:24px;border:1px solid var(--series);border-radius:999px;padding:0 9px;font-size:12px;background:#fff;outline:none;font-variant-numeric:tabular-nums}
 .envbar{padding:14px 18px;margin-bottom:14px}
+.plans{padding:14px 18px}
+.plan-sum{font-size:13px;color:var(--ink-2);margin:2px 0 8px}
+.plan-sum b{font-size:22px;color:var(--ink);font-weight:600;margin-right:6px;font-variant-numeric:tabular-nums}
+.pms{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.pm{font-size:11.5px;border:1px solid var(--ring);border-radius:999px;padding:2px 9px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.pm b{color:var(--ink);font-weight:600}
+.plan{padding:10px 6px;margin:0 -6px;border-top:1px solid var(--grid);cursor:pointer;border-radius:6px}
+.plan:hover{background:var(--surface-2)}
+.plan:focus-visible{outline:2px solid var(--series-soft)}
+.plan-hd{display:flex;gap:8px;font-size:13px;font-weight:500}
+.plan-hd .desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-hd .amt{font-variant-numeric:tabular-nums;color:var(--ink-2);font-weight:400;white-space:nowrap}
+.segs{display:flex;gap:3px;margin:7px 0 5px}
+.segs i{flex:1;height:8px;border-radius:4px;background:#dbe7f7}
+.segs i.on{background:var(--series)}
+.plan .st{font-size:11.5px;color:var(--ink-2);line-height:1.4}
+.plans details summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);margin-top:10px}
+.plan-li{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px}
+.plan-li input{height:32px;border:1px solid var(--ring);border-radius:8px;padding:0 8px;background:var(--surface-2);min-width:0}
+.plan-li input[type=date]{flex:1}
+.plan-li input.a{width:84px;text-align:right;font-variant-numeric:tabular-nums}
+.plan-li .n{width:34px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.plan-li .s{width:48px;font-size:11px;color:var(--ink-3)}
+.plan-li.paid .s{color:var(--in-text)}
+.plan-found{background:var(--info-bg);color:var(--info);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin-bottom:10px}
+.plan-found .row-f{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .env-grid{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;margin-top:8px}
 .stepper{display:inline-flex;align-items:center;gap:6px;font-size:13px}
 .stepper .m{color:var(--ink-2);min-width:62px;display:inline-block}
@@ -206,6 +232,8 @@ button,input{font:inherit;color:inherit}
   .tiles{grid-template-columns:1fr 1fr}
   .hero{grid-column:1/-1}
   .cols{grid-template-columns:minmax(0,1fr)}
+  .side{display:contents}
+  .plans{order:-1}
   .set-body{grid-template-columns:1fr}
 }
 @media (max-width:600px){
@@ -287,6 +315,10 @@ button,input{font:inherit;color:inherit}
         <div class="daylist" id="days"></div>
       </section>
       <div class="side">
+        <section class="card plans">
+          <div class="card-hd"><h2>Paiements en plusieurs fois</h2><button class="btn sm right" id="plan-new">+ Nouveau</button></div>
+          <div id="plans-body"></div>
+        </section>
         <section class="card rec">
           <div class="card-hd"><h2>Prélèvements et revenus de la période</h2></div>
           <div id="rec"></div>
@@ -402,6 +434,7 @@ function normalizeState(o){
   if(typeof o.soldeDepart!=='number')o.soldeDepart=parseFloat(o.soldeDepart)||0;
   o.recOverrides=o.recOverrides&&typeof o.recOverrides==='object'?o.recOverrides:{}; // "idRécurrent|aaaa-mm" -> {amt, day}
   o.recIgnored=Array.isArray(o.recIgnored)?o.recIgnored:[];                          // "idRécurrent|aaaa-mm"
+  o.plans=Array.isArray(o.plans)?o.plans.filter(p=>p&&Array.isArray(p.items)):[];         // paiements en plusieurs fois {id,desc,every,items:[{date,amt}]}
   o.recDone=Array.isArray(o.recDone)?o.recDone:[];                                   // déjà saisis dans des lignes archivées
   // Dépenses courantes estimées, en € par jour : par défaut, puis propre à un mois, puis propre à un jour
   if(typeof o.envDaily!=='number')o.envDaily=typeof o.envDefault==='number'?r2(o.envDefault/31):20;
@@ -459,8 +492,10 @@ function resyncNidFromState(){
   });
   ['credit','debit'].forEach(t=>state.recurrents[t].forEach(r=>{const n=parseInt(String(r.id).replace(/^r/,''),10);if(!isNaN(n)&&n>m)m=n;}));
   (state.futures||[]).forEach(f=>{if(typeof f.id==='number'&&f.id>m)m=f.id;});
+  state.plans.forEach(p=>{const n=parseInt(String(p.id).replace(/^p/,''),10);if(!isNaN(n)&&n>m)m=n;});
   nid=m+1;
 }
+const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
 const isIgnored=k=>state.recIgnored.includes(k);
 const setIgnored=(k,on)=>{state.recIgnored=state.recIgnored.filter(x=>x!==k);if(on)state.recIgnored.push(k);};
 
@@ -662,6 +697,8 @@ async function archiveBefore(){
   const removed=state.operations.filter(o=>o.dateStart<cutoff);
   // Les dépenses courantes de la période archivée partent aussi dans l'archive, une ligne par jour
   for(let d=T.first;d<cutoff;d=addDays(d,1)){const v=r2(envOf(d));if(Math.abs(v)>0.004)removed.push({id:nid++,dateStart:d,dateEnd:null,desc:'Dépenses courantes (estimation)',type:v>0?'debit':'credit',amt:Math.abs(v)});}
+  state.plans.forEach(p=>{const its=[...p.items].sort(byDate),b=p.before||0;its.forEach((it,i)=>{
+    if(it.date>=T.first&&it.date<cutoff)removed.push({id:nid++,dateStart:it.date,dateEnd:null,desc:`${p.desc} (${b+i+1}/${b+its.length})`,type:'debit',amt:it.amt});});});
   removed.sort((a,b)=>a.dateStart<b.dateStart?-1:a.dateStart>b.dateStart?1:0);
   const recsNow=Object.values(T.meta).flatMap(M=>M.recs);
   const doneKeys=recsNow.filter(x=>x.status==='saisi'&&x.real.some(o=>o.dateStart<cutoff)).map(x=>x.key);
@@ -746,12 +783,16 @@ function build(){
   // Récurrents dont la date est passée sans débit saisi (mois en cours ou précédent) : toujours attendus, comptés demain
   const TOMORROW=addDays(TODAY,1);
   const late=Object.values(meta).flatMap(M=>M.recs).filter(x=>x.status==='retard');
+  const planBy={};
+  state.plans.forEach(p=>{const its=[...p.items].sort(byDate),b=p.before||0;its.forEach((it,i)=>{
+    (planBy[it.date]=planBy[it.date]||[]).push({kind:'plan',planId:p.id,idx:p.items.indexOf(it),desc:p.desc,k:b+i+1,n:b+its.length,amt:it.amt,type:'debit',future:it.date>TODAY});});});
   const days=[];let bal=state.soldeDepart;
   for(let d=first;d<=last;d=addDays(d,1)){
     const M=meta[d.slice(0,7)];const real=opsBy[d]||[];
     const items=real.filter(o=>!o.groupId).map(o=>({kind:'real',id:o.id,desc:o.desc,amt:o.amt,type:o.type,future:d>TODAY}));
     const env=-envOf(d),envSet=state.envDay[d]!=null;
     M.recs.filter(x=>x.status==='prevu'&&x.date===d).forEach(x=>items.push({kind:'prevu',hasWin:x.hasWin,win:winTxt(x.r),key:x.key,recId:x.r.id,k:x.k,desc:x.r.desc,amt:x.amt,type:x.type,future:true,ov:x.ov}));
+    (planBy[d]||[]).forEach(x=>items.push(x));
     if(d===TOMORROW)late.forEach(x=>items.push({kind:'prevu',late:true,waiting:x.waiting,winEnd:x.winEnd,hasWin:x.hasWin,win:winTxt(x.r),planned:x.date,key:x.key,recId:x.r.id,k:x.k,desc:x.r.desc,amt:x.amt,type:x.type,future:true,ov:x.ov}));
     items.forEach(e=>{bal+=e.type==='credit'?e.amt:-e.amt;});
     bal+=env;
@@ -776,7 +817,7 @@ function render(skipEnv){
   $('mode-mois').classList.toggle('on',mode==='mois');$('mode-paie').classList.toggle('on',mode==='paie');
   $('chart-hint').textContent=P.start<T.first?`Survole ou clique un jour · tes données commencent le ${dShort(T.first)}`:'Survole ou clique un jour';
   $('year-title').textContent=mode==='mois'?'Fin de mois sur 12 mois':'Veille de paie sur 12 périodes';
-  renderTiles();renderChart();renderYear();renderDays();renderRec();if(skipEnv)envSum();else renderEnv();renderMine();
+  renderTiles();renderChart();renderYear();renderDays();renderRec();if(skipEnv)envSum();else renderEnv();renderMine();renderPlans();
 }
 function goTo(date){curStart=periodOf(date).start;selDay=date;render();}
 function money(v){
@@ -883,7 +924,7 @@ function renderChart(){
     tip.replaceChildren(...[
       el('div',{class:'t-val'},money(d.end)),
       el('div',{class:'t-date'},dLong(d.date)+(d.date>TODAY?' · prévu':'')),
-      ...d.items.map(e=>el('div',{class:'t-row'},el('span',{},e.desc+(e.late?' (en retard)':e.kind==='prevu'?' (prévu)':'')),el('span',{class:e.type==='credit'?'ok':''},(e.type==='credit'?'+':'−')+eur(e.amt,true)))),
+      ...d.items.map(e=>el('div',{class:'t-row'},el('span',{},e.desc+(e.kind==='plan'?` (${e.k}/${e.n})`:e.late?' (en retard)':e.kind==='prevu'?' (prévu)':'')),el('span',{class:e.type==='credit'?'ok':''},(e.type==='credit'?'+':'−')+eur(e.amt,true)))),
       Math.abs(d.env)>0.004?el('div',{class:'t-row t-muted'},el('span',{},d.envSet?'dépenses courantes (mis à la main)':'dépenses courantes (estim.)'),el('span',{},(d.env>0?'+':'−')+eur(Math.abs(d.env),true))):null
     ].filter(Boolean));
     tip.style.opacity=1;
@@ -990,11 +1031,12 @@ function rowEl(e,date){
   const pillTxt=e.waiting?`attendu d'ici le ${dShort(e.winEnd)}`:e.late?`en retard · prévu le ${dShort(e.planned)}`:e.ov?'prévu · modifié ce mois':e.hasWin?`prévu · ${e.win}`:'récurrent prévu';
   const r=el('div',{class:'row'+(e.future?' future':''),tabindex:'0',role:'button',draggable:'true',
       'aria-label':`${e.desc}, ${e.type==='credit'?'+':'−'}${eur(e.amt,true)}, modifier`,
-      onclick:()=>e.kind==='real'?sheetEdit(e.id):sheetRec(e.recId,e.k),
+      onclick:()=>e.kind==='real'?sheetEdit(e.id):e.kind==='plan'?sheetPlan(e.planId):sheetRec(e.recId,e.k),
       onkeydown:ev=>{if(ev.key==='Enter'){ev.preventDefault();r.click();}}},
     el('span',{class:'grip','aria-hidden':'true'},'⋮⋮'),
     el('i',{class:'mark',style:`background:var(${e.type==='credit'?'--in':'--out'})`}),
     el('span',{class:'desc'},e.desc),
+    e.kind==='plan'?el('span',{class:'pill',title:'Paiement en plusieurs fois'},`${e.k}/${e.n} fois`):
     e.kind==='prevu'?el('span',{class:'pill'+(e.late&&!e.waiting?' late':''),title:e.hasWin?`tombe ${e.win} : compté au plus ${e.type==='debit'?'tôt':'tard'}`:''},pillTxt):e.future?el('span',{class:'pill'},'planifié'):null,
     el('span',{class:'amt'+(e.type==='credit'?' in':'')},(e.type==='credit'?'+':'−')+eur(e.amt,true)));
   r.addEventListener('dragstart',ev=>{
@@ -1020,6 +1062,11 @@ function moveOp(id,toDate,beforeId){
 function dropOn(date,beforeId){
   const d=drag;drag=null;clearDropMarks();$('days').classList.remove('is-dragging');
   if(!d||!canEdit())return;
+  if(d.kind==='plan'){
+    const p=state.plans.find(x=>x.id===d.planId);if(!p||!p.items[d.idx])return;
+    p.items[d.idx].date=date;p.items.sort(byDate);
+    commit(`Échéance ${d.k}/${d.n} de ${d.desc} déplacée au ${dDM(date)}`);return;
+  }
   if(d.kind==='real'){
     if(beforeId===d.id)return;
     moveOp(d.id,date,beforeId);
@@ -1111,6 +1158,134 @@ function envSum(){
       "Pour un jour précis, clique « courant » sur ce jour dans la liste et tape le vrai montant.");
 }
 
+// ── Paiements en plusieurs fois ──
+function planInfo(p){
+  const its=[...p.items].sort(byDate),fut=its.filter(x=>x.date>TODAY),b=p.before||0;
+  return {its,b,n:b+its.length,paid:b+its.length-fut.length,next:fut[0]||null,rest:r2(fut.reduce((a,x)=>a+x.amt,0)),
+    total:r2(its.reduce((a,x)=>a+x.amt,0)),end:its.length?its[its.length-1].date:null};
+}
+// Lignes du type « payement aspirateur x3 » : des échéances saisies à la main, qu'on peut regrouper
+function findLinePlans(){
+  const g={};
+  state.operations.forEach(o=>{
+    if(o.groupId||o.type!=='debit')return;const m=String(o.desc).match(/^(.*?)\s*x\s?(\d{1,2})$/i);if(!m||!m[1].trim())return;
+    const k=norm(m[1]);(g[k]=g[k]||{name:m[1].trim(),ops:[]}).ops.push({op:o,n:+m[2]});
+  });
+  return Object.values(g).filter(x=>x.ops.length>=2&&new Set(x.ops.map(o=>o.n)).size===x.ops.length)
+    .map(x=>{x.ops.sort((a,b)=>a.n-b.n);return {name:x.name,ops:x.ops,before:x.ops[0].n-1};});
+}
+function planFoundEl(){
+  if(state.planScanOff||viewOnly)return null;
+  const found=findLinePlans();if(!found.length)return null;
+  const nLines=found.reduce((a,f)=>a+f.ops.length,0);
+  const go=el('button',{type:'button',class:'btn sm primary'},'Les regrouper ici');let armed=false;
+  go.addEventListener('click',()=>{
+    if(!canEdit())return;
+    if(!armed){armed=true;go.classList.add('armed');go.textContent=`Confirmer : ${nLines} lignes → ${found.length} paiements`;setTimeout(()=>{if(go.isConnected){armed=false;go.classList.remove('armed');go.textContent='Les regrouper ici';}},5000);return;}
+    found.forEach(f=>{
+      state.plans.push({id:'p'+(nid++),desc:f.name,every:'m',before:f.before,items:f.ops.map(o=>({date:o.op.dateStart,amt:o.op.amt}))});
+      f.ops.forEach(o=>{const i=state.operations.indexOf(o.op);if(i>=0)state.operations.splice(i,1);});
+    });
+    commit(`${found.length} paiements regroupés, soldes inchangés`);
+  });
+  return el('div',{class:'plan-found'},
+    `Tu as ${found.length} paiement${found.length>1?'s':''} en plusieurs fois saisi${found.length>1?'s':''} en lignes (${found.map(f=>f.name).join(', ')}). Je peux les regrouper ici : mêmes dates, mêmes montants, la courbe ne bouge pas.`,
+    el('div',{class:'row-f'},go,el('button',{type:'button',class:'btn sm',onclick:()=>{if(!canEdit())return;state.planScanOff=true;commit('OK, je ne le proposerai plus');}},'Non merci')));
+}
+function renderPlans(){
+  const box=$('plans-body');
+  const infos=state.plans.filter(p=>p.items.length).map(p=>({p,...planInfo(p)}));
+  const found=planFoundEl();
+  if(!infos.length){box.replaceChildren(...[found,el('div',{class:'empty-msg'},"Aucun pour l'instant. Ajoute-en un : ses échéances sont comptées toutes seules dans la courbe.")].filter(Boolean));return;}
+  const act=infos.filter(x=>x.next).sort((a,b)=>byDate(a.next,b.next)),done=infos.filter(x=>!x.next);
+  const rest=r2(act.reduce((a,x)=>a+x.rest,0));
+  const kids=found?[found]:[];
+  if(act.length){
+    kids.push(el('div',{class:'plan-sum'},el('b',{},eur(rest,rest%1!==0)),`reste à payer sur ${act.length} paiement${act.length>1?'s':''}`));
+    const pm=[];let[y,m]=TODAY.slice(0,7).split('-').map(Number);
+    for(let i=0;i<6;i++){const k=`${y}-${pad(m)}`;const v=r2(act.reduce((a,x)=>a+x.its.filter(it=>it.date>TODAY&&it.date.startsWith(k)).reduce((s,it)=>s+it.amt,0),0));
+      if(v>0)pm.push(el('span',{class:'pm',title:`À payer en ${monthLabel(k)}`},el('b',{},MSHORT[m-1]),' ',eur(v,v%1!==0)));m++;if(m>12){m=1;y++;}}
+    if(pm.length)kids.push(el('div',{class:'pms'},...pm));
+  }
+  act.forEach(x=>kids.push(el('div',{class:'plan',role:'button',tabindex:'0',onclick:()=>sheetPlan(x.p.id),onkeydown:e=>{if(e.key==='Enter')sheetPlan(x.p.id);},
+      'aria-label':`${x.p.desc} : ${x.paid} sur ${x.n} payées, reste ${eur(x.rest,true)}, modifier`},
+    el('div',{class:'plan-hd'},el('span',{class:'desc'},x.p.desc),el('span',{class:'amt'},`reste ${eur(x.rest,x.rest%1!==0)}`)),
+    el('div',{class:'segs','aria-hidden':'true'},...[...Array(x.b)].map(()=>el('i',{class:'on',title:'payée avant'})),...x.its.map(it=>el('i',{class:it.date<=TODAY?'on':'',title:`${dShort(it.date)} · ${eur(it.amt,true)}${it.date<=TODAY?' · payée':''}`}))),
+    el('div',{class:'st'},`${x.paid}/${x.n} payées · prochaine le ${dShort(x.next.date)} : ${eur(x.next.amt,true)} · fin le ${dShort(x.end)}`))));
+  if(done.length)kids.push(el('details',{},el('summary',{},`Terminés (${done.length})`),
+    ...done.map(x=>el('div',{class:'plan',role:'button',tabindex:'0',onclick:()=>sheetPlan(x.p.id),onkeydown:e=>{if(e.key==='Enter')sheetPlan(x.p.id);}},
+      el('div',{class:'plan-hd'},el('span',{class:'desc'},x.p.desc),el('span',{class:'amt'},eur(x.total,x.total%1!==0))),
+      el('div',{class:'st'},`${x.n} fois · fini le ${dShort(x.end)}`)))));
+  box.replaceChildren(...kids);
+}
+// Fiche : un paiement en plusieurs fois, chaque échéance modifiable
+function sheetPlan(id,preAmt,preDesc){
+  if(!canEdit())return;
+  const p=id?state.plans.find(x=>x.id===id):null;if(id&&!p)return;
+  let items=p?[...p.items].sort(byDate).map(x=>({...x})):[],every=p&&p.every?p.every:'m';
+  const de=fText('Nom',p?p.desc:preDesc||'');de.input.placeholder='ex. Téléphone 4x';
+  const tot=fAmt(p?r2(items.reduce((a,x)=>a+x.amt,0)):preAmt||null);tot.node.setAttribute('aria-label','Montant total');tot.node.placeholder='Total en €';
+  const da=fDate(items.length?items[0].date:TODAY);da.node.querySelector('label').textContent='1re échéance';
+  const nIn=el('input',{type:'number',min:'1',max:'48',style:'width:70px;flex:none','aria-label':'Nombre de fois'});nIn.value=p?(p.before||0)+items.length:4;
+  const nChips=[2,3,4,10].map(v=>el('button',{type:'button',class:'chip',style:'margin:0',onclick:()=>{nIn.value=v;regen();}},`${v} fois`));
+  const evB=[['m','chaque mois'],['30','tous les 30 j'],['14','toutes les 2 sem.']].map(([v,l])=>el('button',{type:'button','data-e':v,onclick:()=>{every=v;mark();regen();}},l));
+  const mark=()=>evB.forEach(b=>b.classList.toggle('on',b.dataset.e===every));mark();
+  const list=el('div'),sum=el('div',{class:'f-lbl',style:'margin-top:8px;line-height:1.4'});
+  let before=p&&p.before?p.before:0;
+  const bIn=el('input',{type:'number',min:'0',max:'47',style:'width:70px;flex:none','aria-label':'Échéances déjà payées avant'});bIn.value=before;
+  bIn.addEventListener('input',()=>{const v=parseInt(bIn.value,10);before=v>=0?v:0;nIn.value=before+items.length;labels();draw();});
+  const totLbl=el('div',{class:'f-lbl'});
+  const labels=()=>{totLbl.textContent=before?'Montant des échéances de la liste (sans celles payées avant)':'Montant total';da.node.querySelector('label').textContent=before?'1re échéance de la liste':'1re échéance';};
+  const dateAt=(st,i)=>{
+    if(every!=='m')return addDays(st,(+every)*i);
+    const[y,m,d]=st.split('-').map(Number);const mm0=m-1+i,yy=y+Math.floor(mm0/12),mm=mm0%12+1;
+    return `${yy}-${pad(mm)}-${pad(Math.min(d,dimOf(yy,mm)))}`;
+  };
+  function regen(){ // total, nombre ou 1re date changé : toutes les échéances sont recalculées
+    const T0=tot.get(),k=parseInt(nIn.value,10)-before,st=da.get();
+    if(T0>0&&k>=1&&k<=48&&st){const per=r2(T0/k);items=[...Array(k)].map((_,i)=>({date:dateAt(st,i),amt:i===k-1?r2(T0-per*(k-1)):per}));}
+    draw();
+  }
+  function showSum(){
+    if(!items.length){sum.textContent='Mets le montant total, le nombre de fois et la 1re date : les échéances apparaissent ici.';return;}
+    const s=r2(items.reduce((a,x)=>a+x.amt,0)),last=[...items].sort(byDate).pop().date;
+    sum.textContent=`${before?before+' déjà payée'+(before>1?'s':'')+' avant + ':''}${items.length} échéance${items.length>1?'s':''} · total ${eur(s,true)} · fin le ${dFull(last)}. Tu peux changer la date ou le montant de chacune.`;
+  }
+  function draw(){
+    list.replaceChildren(...items.map((x,i)=>{
+      const di=el('input',{type:'date','aria-label':`Date de l'échéance ${i+1}`});di.value=x.date;
+      const ai=el('input',{class:'a',inputmode:'decimal','aria-label':`Montant de l'échéance ${i+1}`});ai.value=fmtIn(x.amt);
+      const st=el('span',{class:'s'},x.date<=TODAY?'payée':'à venir');
+      const row=el('div',{class:'plan-li'+(x.date<=TODAY?' paid':'')},el('span',{class:'n'},`${before+i+1}/${before+items.length}`),di,ai,el('span',{class:'f-lbl'},'€'),st);
+      di.addEventListener('change',()=>{if(!di.value)return;x.date=di.value;st.textContent=x.date<=TODAY?'payée':'à venir';row.classList.toggle('paid',x.date<=TODAY);showSum();});
+      ai.addEventListener('input',()=>{const v=parseAmt(ai.value);if(v>0){x.amt=v;tot.set(r2(items.reduce((a,y)=>a+y.amt,0)));showSum();}});
+      return row;
+    }));
+    showSum();
+  }
+  tot.node.addEventListener('input',regen);nIn.addEventListener('input',regen);
+  const dIn=da.node.querySelector('input');dIn.addEventListener('change',regen);
+  da.node.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>setTimeout(regen,0)));
+  labels();if(p)draw();else regen();
+  onSubmit=()=>{
+    const name=de.get();if(!name){flash(de.input);return;}
+    if(!items.length){flash(tot.node);return;}
+    if(items.some(x=>!(x.amt>0)||!x.date)){toast('Une échéance a un montant ou une date invalide');return;}
+    items.sort(byDate);
+    const np={desc:name,every,items};if(before)np.before=before;
+    if(p){Object.assign(p,np);if(!before)delete p.before;}else state.plans.push({id:'p'+(nid++),...np});
+    closeSheet();commit(p?'Paiement modifié':'Paiement en plusieurs fois ajouté');
+  };
+  openSheet(p?'Paiement en plusieurs fois':'Nouveau paiement en plusieurs fois',"Les échéances sont comptées toutes seules dans la courbe le jour où elles tombent : pas besoin de les saisir en plus.",
+    [de.node,totLbl,tot.node,
+     el('div',{class:'f'},el('span',{class:'f-lbl'},'En combien de fois'),el('div',{class:'f-row',style:'flex-wrap:wrap'},...nChips,nIn)),
+     da.node,el('div',{class:'seg'},...evB),
+     el('div',{class:'f'},el('span',{class:'f-lbl'},'Échéances'),list,sum),
+     before||p?el('div',{class:'f'},el('span',{class:'f-lbl'},'Déjà payées avant la 1re de la liste (pas comptées dans la courbe)'),bIn):null],
+    [p?bDelete('Supprimer',()=>{state.plans.splice(state.plans.indexOf(p),1);closeSheet();commit('Paiement supprimé');}):null,grow(),bCancel(),bSave(p?'Enregistrer':'Ajouter')],!p&&!preAmt);
+  if(!p&&preAmt)setTimeout(()=>de.input.focus(),30);
+}
+
 // ── Mes récurrents ──
 function renderMine(){
   const box=$('mine');box.replaceChildren();
@@ -1187,7 +1362,8 @@ function sheetAdd(date){
     const op={id:nid++,dateStart:da.get()||TODAY,dateEnd:null,desc:de.get()||(ty.get()==='credit'?'Rentrée':'Dépense'),type:ty.get(),amt:a};
     insertOp(op,null);closeSheet();curStart=periodOf(op.dateStart).start;selDay=op.dateStart;commit('Ajouté');
   };
-  openSheet('Ajouter une ligne',null,[ty.node,am.node,chips,de.node,da.node],[grow(),bCancel(),bSave('Ajouter')],true);
+  const multi=el('button',{type:'button',class:'btn',title:'Payé en 2, 3, 4 fois… : crée toutes les échéances',onclick:()=>{const a=am.get(),n=de.get();closeSheet();sheetPlan(null,a>0?a:null,n);}},'En plusieurs fois…');
+  openSheet('Ajouter une ligne',null,[ty.node,am.node,chips,de.node,da.node],[multi,grow(),bCancel(),bSave('Ajouter')],true);
 }
 function sheetEdit(id){
   if(!canEdit())return;
@@ -1294,6 +1470,7 @@ document.querySelectorAll('.seg-mode button').forEach(b=>b.addEventListener('cli
 $('add-top').addEventListener('click',()=>sheetAdd(today()));
 $('fab').addEventListener('click',()=>sheetAdd(today()));
 $('rec-new').addEventListener('click',()=>sheetRecDef(null,null));
+$('plan-new').addEventListener('click',()=>sheetPlan(null));
 $('open-settings').addEventListener('click',()=>{const s=$('settings');s.open=true;s.scrollIntoView({behavior:'smooth',block:'start'});});
 $('solde-save').addEventListener('click',saveSolde);
 $('b-versions').addEventListener('click',listVersions);
